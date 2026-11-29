@@ -22,6 +22,8 @@ De keuzes staan als `data-theme` en `data-layout` op het `<html>`-element in `in
 
 ## Publiceren
 
+De pagina bevat een `robots`-metatag met `noindex, nofollow`, zodat zoekmachines de site niet indexeren. Bestaande zoekresultaten verdwijnen pas na een nieuw bezoek van de zoekmachine. Dit is geen toegangsbeveiliging; blokkeer crawlers niet via `robots.txt`, want dan kunnen ze de metatag niet lezen.
+
 De website draait als Dokku-app `trouwen` op `95.216.174.120`. De werkende HTTPS-url is https://trouwen.server.mathijsenchantal.nl/.
 
 Voor regulier onderhoud heeft deployen met `git push` de voorkeur: de broncode, Dockerfile en websitebestanden horen dan bij dezelfde commit. De huidige deploy is via een op de server gebouwde Docker-image uitgevoerd. Dat was een praktische uitwijkroute vanwege de grote fotomap en de kleine `/tmp`-partitie, maar koppelt de live website niet aan een commit uit deze repository.
