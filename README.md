@@ -12,6 +12,12 @@ Een statische herinneringspagina met de trouwfoto's, een plek voor de trouwfilm 
 - De gastvideo wordt niet in de publieke GitHub-repository opgenomen. Upload hem bij het deployen rechtstreeks naar de server.
 - De fotograafvermelding en Instagram-link staan direct bij de fotogalerij.
 
+## Persoonlijke gastpagina's
+
+Elke groep daggasten uit `daggasten.txt` krijgt een eigen pagina op `/g/<geheime code>/`. Daarop staan de foto's waar zij zelf op staan, met een fotoviewer en een knop om alles te downloaden. De foto's worden met lokale gezichtsherkenning gevonden en daarna met de hand gecontroleerd in `tools/gastpaginas`; zie [tools/gastpaginas/README.md](tools/gastpaginas/README.md) voor de werkwijze en het publiceren.
+
+De gegenereerde map `g/`, `daggasten.txt` en `assets/fotos_om_te_delen/` staan in `.gitignore` en horen niet op GitHub. De pagina's draaien buiten de Docker-image, via `deploy/nginx-gasten.conf` op de host.
+
 ## Vormgeving
 
 De website gebruikt het vaste kleurthema Zand en de foto-indeling Raster. Bezoekers kunnen deze keuzes niet aanpassen.
