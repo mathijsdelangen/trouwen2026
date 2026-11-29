@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gastpagina's</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Gastpagina's</h1>
+        <p class="hint"><span id="status">Laden…</span> <button id="scan" class="small" hidden></button></p>
+        <progress id="scan-progress" hidden></progress>
+      </div>
+      <nav role="tablist">
+        <button role="tab" data-tab="wie" aria-selected="true">1. Wie is dit?</button>
+        <button role="tab" data-tab="persoon">2. Per persoon</button>
+        <button role="tab" data-tab="fotos">3. Foto's per groep</button>
+        <button role="tab" data-tab="publiceren">4. Publiceren</button>
+      </nav>
+    </header>
+    <p class="error" id="error" role="alert" hidden></p>
+
+    <main id="tab-wie" class="workspace">
+      <p class="hint">Gezichten die op elkaar lijken staan bij elkaar. Kies wie het is; klik eerst op losse gezichten die er niet bij horen om ze over te slaan. Hoe meer je koppelt, hoe beter de voorstellen.</p>
+      <div id="clusters" class="stack"></div>
+      <button id="more-clusters" hidden>Meer groepjes</button>
+    </main>
+
+    <main id="tab-persoon" class="split" hidden>
+      <aside id="people"></aside>
+      <section class="workspace">
+        <p id="person-empty" class="hint">Kies links een persoon om de rest van de foto's van die persoon te vinden.</p>
+        <div id="person-panel" hidden>
+          <h2 id="person-title"></h2>
+          <div id="candidates-box">
+            <div class="row spread">
+              <h3>Is dit <span class="first"></span>?</h3>
+              <div class="row">
+                <button id="all-on" class="small">Alles aan</button>
+                <button id="all-off" class="small">Alles uit</button>
+                <button id="confirm" class="primary">Opslaan en volgende</button>
+              </div>
+            </div>
+            <p class="hint">Aangevinkt = wel <span class="first"></span>, niet aangevinkt = niet <span class="first"></span>. Gesorteerd op gelijkenis; voorstellen boven <span id="suggest-level"></span> staan al aan.</p>
+            <div class="faces" id="candidates"></div>
+          </div>
+          <div id="companions-box" hidden>
+            <h3>Staat vaak samen op de foto met <span id="mates"></span></h3>
+            <p class="hint" id="companions-hint"></p>
+            <div id="companions" class="stack"></div>
+          </div>
+          <h3>Bevestigd (<span id="confirmed-count">0</span>) <span class="hint">— klik op × om een vergissing ongedaan te maken</span></h3>
+          <div class="faces" id="confirmed"></div>
+        </div>
+      </section>
+    </main>
+
+    <main id="tab-fotos" class="split" hidden>
+      <aside id="parties"></aside>
+      <section class="workspace">
+        <p id="party-empty" class="hint">Kies links een groep om de foto's voor hun pagina te controleren.</p>
+        <div id="party-panel" hidden>
+          <div class="row spread">
+            <h2 id="party-title"></h2>
+            <button id="toggle-browse">Foto's handmatig toevoegen</button>
+          </div>
+          <p class="hint">Foto's met een naam zijn via gezichtsherkenning gevonden. Klik op een foto om hem wel of niet op de pagina te zetten.</p>
+          <div class="photos" id="party-photos"></div>
+          <div id="browse" hidden>
+            <h3>Alle foto's</h3>
+            <div class="row" id="folders"></div>
+            <div class="photos" id="browse-photos"></div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <main id="tab-publiceren" class="workspace" hidden>
+      <h2>Pagina's bouwen</h2>
+      <p class="hint">Bouwt voor elke groep <code>g/&lt;code&gt;/index.html</code> in de repository, met verkleinde foto's in <code>g/_/f/</code>. Deze map staat in <code>.gitignore</code>; zet hem niet op GitHub. Uploaden staat in de README.</p>
+      <div class="row">
+        <label>Website <input id="base-url" size="36" /></label>
+        <button id="save-url">Opslaan</button>
+        <button id="build" class="primary">Pagina's bouwen</button>
+      </div>
+      <progress id="build-progress" hidden></progress>
+      <p id="build-status" class="hint"></p>
+      <table id="links">
+        <thead><tr><th>Groep</th><th>Foto's</th><th>Persoonlijke link</th><th></th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </main>
+
+    <dialog id="viewer">
+      <div class="row spread"><strong id="viewer-title"></strong><form method="dialog"><button>Sluiten</button></form></div>
+      <div id="viewer-body"></div>
+    </dialog>
+    <script src="/app.js"></script>
+  </body>
+</html>

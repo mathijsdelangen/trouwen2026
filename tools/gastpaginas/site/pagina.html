@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Foto's voor {{NAMES}} · Mathijs &amp; Chantal</title>
+    <link rel="stylesheet" href="../_/gast.css?v={{VERSION}}" />
+  </head>
+  <body>
+    <header class="intro">
+      <p class="eyebrow">18 september 2026 · Kasteel Tongelaar</p>
+      <h1>Lieve {{NAMES}}</h1>
+      <p class="lead">{{INTRO}}</p>
+      {{ACTIONS}}
+    </header>
+    <main class="sections">
+{{SECTIONS}}
+{{VIDEO}}
+    </main>
+    <footer class="footer">
+      <p class="signature">Mathijs &amp; Chantal</p>
+      <p>Deze pagina is speciaal voor {{JULLIE}}. Deel de link liever niet verder.</p>
+    </footer>
+    <dialog class="viewer" id="viewer" aria-label="Foto op volledige grootte">
+      <img class="viewer__image" id="viewer-image" alt="" />
+      <div class="viewer__bar">
+        <button type="button" id="viewer-prev" aria-label="Vorige foto">&larr;</button>
+        <span id="viewer-count" aria-live="polite"></span>
+        <button type="button" id="viewer-next" aria-label="Volgende foto">&rarr;</button>
+        <a id="viewer-download" class="viewer__download" download>Opslaan</a>
+        <button type="button" id="viewer-close">Sluiten</button>
+      </div>
+    </dialog>
+    <script src="../_/gast.js?v={{VERSION}}" defer></script>
+  </body>
+</html>

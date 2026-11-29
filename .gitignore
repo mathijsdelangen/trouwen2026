@@ -1,1 +1,7 @@
 assets/feest_video.mp4
+# Persoonlijke gastpagina's: bevatten foto's en geheime links, nooit naar GitHub
+/g/
+/daggasten.txt
+tools/gastpaginas/.local/
+__pycache__/
+/assets/fotos_om_te_delen/
