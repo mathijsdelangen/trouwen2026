@@ -32,13 +32,14 @@ Onderstaande opdrachten zijn bedoeld voor PowerShell, vanuit de projectmap. Git,
 
 ### Eenmalig voorbereiden voor git push
 
-De repository bevat momenteel nog geen Dockerfile. Maak in de hoofdmap een bestand met de naam `Dockerfile` met deze inhoud; dit is dezelfde buildopzet die nu op de server staat:
+De Dockerfile in de hoofdmap bevat dezelfde buildopzet die nu op de server staat, inclusief de publieke privacypagina op https://mathijsenchantal.nl/privacy/index.html:
 
 ```dockerfile
 FROM nginx:stable-alpine
 
 COPY index.html styles.css script.js /usr/share/nginx/html/
 COPY assets/ /usr/share/nginx/html/assets/
+COPY privacy/ /usr/share/nginx/html/privacy/
 
 EXPOSE 80
 ```
@@ -88,6 +89,13 @@ De buildmap `/var/tmp/trouwen-deploy` op de server bevat al de Dockerfile en afb
 
 ```powershell
 scp index.html styles.css script.js root@95.216.174.120:/var/tmp/trouwen-deploy/
+```
+
+Neem bij wijzigingen aan de privacypagina ook de map `privacy` mee. Upload bij wijzigingen aan de buildopzet de Dockerfile:
+
+```powershell
+scp -r privacy root@95.216.174.120:/var/tmp/trouwen-deploy/
+scp Dockerfile root@95.216.174.120:/var/tmp/trouwen-deploy/
 ```
 
 Upload bij gewijzigde afbeeldingen ook de assets:
