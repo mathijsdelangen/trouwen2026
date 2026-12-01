@@ -6,6 +6,8 @@ persoonlijke pagina met een geheime link te bouwen: `https://<site>/g/<code>/`.
 
 Alles draait op je eigen computer. Er gaat niets naar een clouddienst.
 
+**Stap voor stap:** zie [HANDLEIDING.md](HANDLEIDING.md), van de tool starten tot publiceren en controleren.
+
 ## Starten
 
 Nodig: Python 3.10+ met `numpy`, `onnxruntime` en `Pillow`
@@ -109,16 +111,20 @@ scp deploy/nginx-gasten.conf root@95.216.174.120:/home/dokku/trouwen/nginx.conf.
 ssh root@95.216.174.120 'nginx -t && systemctl reload nginx'
 ```
 
-Na elke bouw:
+Deze eenmalige stappen zijn al uitgevoerd. Na elke bouw:
 
 ```powershell
-scp -r g/* root@95.216.174.120:/var/www/trouwen-gasten/
+python tools\gastpaginas\app.py status
+python tools\gastpaginas\app.py publish
 ```
 
-`scp` verwijdert geen oude bestanden. Gebruik `rsync --delete` als je foto's van
-pagina's hebt gehaald en wilt dat ze ook van de server verdwijnen.
-Controleer daarna een link in de browser. `https://<site>/g/` en `https://<site>/g/_/f/`
-moeten een 403 of 404 geven, geen bestandslijst.
+`publish` weigert als de pagina's achterlopen op de tool. Het stuurt `g/` (zonder
+`.gastpagina` en `.bouwen.lock`) als tar-stroom via ssh naar `/var/www/trouwen-gasten.nieuw`,
+wisselt die in één keer om met de live map en bewaart de vorige versie als
+`/var/www/trouwen-gasten.vorige`. Daarna vergelijkt het alle bestanden met de server en
+haalt het elke pagina live op. Verwijderde foto's verdwijnen zo ook van de server.
+`https://<site>/g/` en `https://<site>/g/_/f/` moeten een 403 geven, geen bestandslijst.
+Server en map staan bovenin `publish.py`.
 
 ## Tests
 

@@ -4,6 +4,9 @@ pagina's te bouwen. Luistert uitsluitend op 127.0.0.1.
     python app.py            start de interface op http://127.0.0.1:8766
     python app.py scan       scan nieuwe/gewijzigde foto's op gezichten
     python app.py build      bouw alleen de pagina's in <repo>/g
+    python app.py status     wat moet er nog gebeuren (scannen, bouwen, publiceren)?
+    python app.py publish    zet de gebouwde pagina's op de server en controleer live
+    python app.py berichten  maak de WhatsApp-berichten opnieuw (.local/whatsapp-berichten.txt)
 """
 
 from __future__ import annotations
@@ -12,6 +15,7 @@ import argparse
 import json
 import logging
 import secrets
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -179,10 +183,22 @@ def create_server(curator: Curator, port: int) -> ThreadingHTTPServer:
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(message)s")
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("command", nargs="?", choices=["serve", "scan", "build"], default="serve")
+    parser.add_argument("command", nargs="?", default="serve",
+                        choices=["serve", "scan", "build", "status", "publish", "berichten"])
     parser.add_argument("--port", type=int, default=8766)
+    parser.add_argument("--remote", default=None, help="andere servermap (alleen om te testen)")
     args = parser.parse_args()
+    sys.stdout.reconfigure(errors="replace")
     curator = Curator()
+    if args.command in ("status", "publish", "berichten"):
+        import publish
+        if args.command == "status":
+            sys.exit(publish.status(curator))
+        if args.command == "publish":
+            remote = args.remote or publish.REMOTE
+            sys.exit(publish.publish(curator, remote, verify=remote == publish.REMOTE))
+        print(f"Geschreven: {publish.messages(curator)}")
+        return
     if args.command == "scan":
         curator.start_scan()
         while curator.scan_thread.is_alive():

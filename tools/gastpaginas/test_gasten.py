@@ -1,5 +1,7 @@
 """Tests met synthetische foto's en vectoren; gebruikt geen modellen of echte foto's."""
 
+import contextlib
+import io
 import sys
 import tempfile
 import unittest
@@ -12,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from faces import DETECTOR_VERSION, cluster, iou, similarity_transform  # noqa: E402
 from gasten import IGNORED, Curator, read_guests  # noqa: E402
+import publish  # noqa: E402
 
 
 def unit(seed, noise=0.0, base=None):
@@ -179,6 +182,33 @@ class CuratorTests(Fixture):
         # het nieuwe gezicht lijkt op Piet en komt dus als voorstel bij 'Per persoon'
         scores = {f["id"]: f["score"] for f in c.candidates("Piet Jansen")["candidates"]}
         self.assertGreater(scores["c" * 20], 0.4)
+
+    def test_status_detects_outdated_pages(self):
+        c = self.curator
+        c.set_faces("Piet Jansen", [self.ids["p1"], self.ids["p3"]])
+        self.assertEqual(len(publish.local_status(c, self.out)["outdated"]), 2)  # nog niet gebouwd
+        c.build(self.out)
+        status = publish.local_status(c, self.out)
+        self.assertEqual((status["outdated"], status["missing"], status["building"]), ([], [], False))
+        c.set_photo("Piet Jansen & Marie Jansen", self.paths[2], False)
+        status = publish.local_status(c, self.out)
+        self.assertEqual(len(status["outdated"]), 1)
+        self.assertIn("gebouwd 2, in de tool 1", status["outdated"][0])
+        self.assertNotIn(".gastpagina", " ".join(publish.local_files(self.out)))
+        # publiceren weigert zolang de pagina's achterlopen, zonder de server te raken
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(publish.publish(c, "/niet/gebruikt", verify=False, output=self.out), 1)
+
+    def test_messages(self):
+        c = self.curator
+        c.set_faces("Piet Jansen", [self.ids["p1"], self.ids["p3"]])
+        text = publish.messages(c).read_text(encoding="utf-8")
+        self.assertEqual(text.count("===== "), 2)
+        self.assertIn("Lieve Piet en Marie,", text)
+        self.assertIn("alle 2 foto's waar jullie op staan", text)
+        self.assertIn("Lieve Kees,", text)
+        self.assertIn("alleen voor jou,", text)
+        self.assertIn(f"/g/{c.selection.data['tokens']['Kees Bakker']}/", text)
 
     def test_build_pages(self):
         c = self.curator
