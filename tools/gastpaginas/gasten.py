@@ -219,7 +219,7 @@ class Curator:
             return {"parties": parties, "base_url": self.selection.data["base_url"],
                     "scan": self.index.status, "scanned": len(self.index.photos), "total": len(self.photos()),
                     "faces": len(self.index.faces), "open": open_faces, "ignored": counts.get(IGNORED, 0),
-                    "pending": len(self.index.pending(self.photos()))}
+                    "pending": len(self.index.pending(self.photos())) + len(self.index.outdated(self.photos()))}
 
     # -- wie is dit? (clusters van nog niet toegewezen gezichten)
     def clusters(self, offset: int = 0, limit: int = 30) -> dict:

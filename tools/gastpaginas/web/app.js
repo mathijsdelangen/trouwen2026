@@ -55,7 +55,7 @@ async function loadOverview() {
       + (scan.state === "error" ? ` · scanfout: ${scan.error}` : "");
   const button = $("#scan");
   button.hidden = !running && !o.pending;
-  button.textContent = running ? "Scan stoppen" : `Scan ${o.pending} nieuwe foto's`;
+  button.textContent = running ? "Scan stoppen" : `Scan ${o.pending} foto's`;
   $("#scan-progress").hidden = !running;
   $("#scan-progress").max = scan.total || 1;
   $("#scan-progress").value = scan.done;

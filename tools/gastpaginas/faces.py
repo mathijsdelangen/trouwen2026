@@ -15,6 +15,10 @@ import numpy as np
 from PIL import Image, ImageOps
 
 DET_SIZE = 1024          # detectieresolutie (lange zijde); hoger = kleinere gezichten
+# Tweede pas voor grote close-ups (bijv. brillenfoto's): bij 1024 vallen die buiten
+# het bereik van het model. Alleen gezichten die nog niet gevonden waren, komen erbij.
+CLOSEUP_SIZE = 640
+DETECTOR_VERSION = 2     # 1 = alleen DET_SIZE, 2 = plus CLOSEUP_SIZE
 WORK_SIZE = 2400         # foto wordt eerst tot deze lange zijde verkleind
 DET_THRESHOLD = 0.6
 MIN_FACE_PX = 36         # kleinste gezichtszijde in werkresolutie
@@ -43,6 +47,14 @@ def similarity_transform(src: np.ndarray, dst: np.ndarray) -> np.ndarray:
     scale = (s * d).sum() / src_c.var(0).sum()
     translation = dst_mean - scale * rotation @ src_mean
     return np.hstack([scale * rotation, translation[:, None]])
+
+
+def iou(box: np.ndarray, others: np.ndarray) -> np.ndarray:
+    x1, y1 = np.maximum(box[0], others[:, 0]), np.maximum(box[1], others[:, 1])
+    x2, y2 = np.minimum(box[2], others[:, 2]), np.minimum(box[3], others[:, 3])
+    inter = np.clip(x2 - x1, 0, None) * np.clip(y2 - y1, 0, None)
+    area = lambda b: (b[..., 2] - b[..., 0]) * (b[..., 3] - b[..., 1])
+    return inter / (area(box) + area(others) - inter)
 
 
 def nms(boxes: np.ndarray, scores: np.ndarray, threshold: float = 0.4) -> list[int]:
@@ -76,11 +88,11 @@ class Engine:
         self.rec_input = self.rec.get_inputs()[0].name
         self.centers: dict[tuple, np.ndarray] = {}
 
-    def detect(self, image: Image.Image):
+    def detect(self, image: Image.Image, size: int = DET_SIZE):
         width, height = image.size
-        scale = DET_SIZE / max(width, height)
+        scale = size / max(width, height)
         resized = image.resize((max(1, round(width * scale)), max(1, round(height * scale))), Image.Resampling.BILINEAR)
-        canvas = np.zeros((DET_SIZE, DET_SIZE, 3), dtype=np.float32)
+        canvas = np.zeros((size, size, 3), dtype=np.float32)
         canvas[:resized.height, :resized.width] = np.asarray(resized, dtype=np.float32)
         blob = ((canvas - 127.5) / 128.0).transpose(2, 0, 1)[None]
         outputs = self.det.run(None, {self.det_input: blob})
@@ -89,9 +101,9 @@ class Engine:
             score = outputs[index].reshape(-1)
             bbox = outputs[index + 3].reshape(-1, 4) * stride
             kps = outputs[index + 6].reshape(-1, 10) * stride
-            key = (DET_SIZE, stride)
+            key = (size, stride)
             if key not in self.centers:
-                cells = DET_SIZE // stride
+                cells = size // stride
                 grid = np.stack(np.mgrid[:cells, :cells][::-1], axis=-1).reshape(-1, 2) * stride
                 self.centers[key] = np.repeat(grid, 2, axis=0).astype(np.float32)
             centers = self.centers[key]
@@ -103,6 +115,18 @@ class Engine:
         boxes, scores, points = np.vstack(boxes) / scale, np.concatenate(scores), np.vstack(points) / scale
         keep = nms(boxes, scores)
         return boxes[keep], scores[keep], points[keep]
+
+    def detect_closeups(self, image: Image.Image, existing: np.ndarray):
+        """Gezichten uit de close-up-pas die niet overlappen met `existing` (N x 4)."""
+        boxes, scores, points = self.detect(image, CLOSEUP_SIZE)
+        new = [i for i, box in enumerate(boxes) if not len(existing) or iou(box, existing).max() < 0.3]
+        return boxes[new], scores[new], points[new]
+
+    def detect_all(self, image: Image.Image):
+        boxes, scores, points = self.detect(image)
+        extra = self.detect_closeups(image, boxes)
+        return (np.vstack([boxes, extra[0]]), np.concatenate([scores, extra[1]]),
+                np.vstack([points, extra[2]]))
 
     def embed(self, image: Image.Image, points: np.ndarray) -> np.ndarray:
         matrix = similarity_transform(points, ARCFACE_DST)
@@ -157,36 +181,42 @@ class FaceIndex:
         return f"{stat.st_size}-{stat.st_mtime_ns}"
 
     def pending(self, photos: list[str]) -> list[str]:
+        """Nieuwe of gewijzigde foto's: volledig (opnieuw) scannen."""
         return [p for p in photos
                 if self.photos.get(p, {}).get("sig") != self.signature(self.source / p)]
 
+    def outdated(self, photos: list[str]) -> list[str]:
+        """Al gescande foto's van een oudere detector: alleen de close-up-pas erbij."""
+        todo = set(self.pending(photos))
+        return [p for p in photos
+                if p not in todo and self.photos[p].get("det", 1) < DETECTOR_VERSION]
+
     def scan(self, photos: list[str], models: Path) -> None:
-        todo = self.pending(photos)
+        full = self.pending(photos)
+        todo = full + self.outdated(photos)
+        full = set(full)
         self._stop.clear()
         self.status = {"state": "running", "done": 0, "total": len(todo), "error": None}
         try:
             engine = Engine(models)
-            crops = self.data / "crops"
-            crops.mkdir(parents=True, exist_ok=True)
             with ThreadPoolExecutor(max_workers=3) as pool:
                 loaded = pool.map(lambda p: (p, load_photo(self.source / p)), todo)
                 for count, (path, image) in enumerate(loaded, 1):
                     if self._stop.is_set():
                         break
-                    boxes, scores, points = engine.detect(image)
-                    found = []
-                    for box, score, kps in zip(boxes, scores, points):
-                        if min(box[2] - box[0], box[3] - box[1]) < MIN_FACE_PX:
-                            continue
-                        face_id = hashlib.sha1(f"{path}|{box.round().tolist()}".encode()).hexdigest()[:20]
-                        vector = engine.embed(image, kps)
-                        face_crop(image, box).save(crops / f"{face_id}.jpg", quality=85)
+                    if path in full:
+                        found = self._faces(engine, image, path, *engine.detect_all(image))
+                        with self.lock:
+                            self._replace(path, found, image.size)
+                    else:
                         w, h = image.size
-                        found.append(({"id": face_id, "photo": path, "score": round(float(score), 3),
-                                       "box": [round(float(v), 4) for v in (box[0] / w, box[1] / h, box[2] / w, box[3] / h)]},
-                                      vector))
+                        with self.lock:
+                            known = [self.faces[self.ids[f]]["box"] for f in self.photos[path]["faces"]]
+                        existing = np.array([[b[0] * w, b[1] * h, b[2] * w, b[3] * h] for b in known]).reshape(-1, 4)
+                        found = self._faces(engine, image, path, *engine.detect_closeups(image, existing))
+                        with self.lock:
+                            self._add(path, found)
                     with self.lock:
-                        self._replace(path, found, image.size)
                         self.status["done"] = count
                         if count % 20 == 0:
                             self.save()
@@ -197,6 +227,22 @@ class FaceIndex:
             self.status.update(state="error", error=str(error))
             raise
 
+    def _faces(self, engine: Engine, image: Image.Image, path: str, boxes, scores, points) -> list:
+        crops = self.data / "crops"
+        crops.mkdir(parents=True, exist_ok=True)
+        w, h = image.size
+        found = []
+        for box, score, kps in zip(boxes, scores, points):
+            if min(box[2] - box[0], box[3] - box[1]) < MIN_FACE_PX:
+                continue
+            face_id = hashlib.sha1(f"{path}|{box.round().tolist()}".encode()).hexdigest()[:20]
+            vector = engine.embed(image, kps)
+            face_crop(image, box).save(crops / f"{face_id}.jpg", quality=85)
+            found.append(({"id": face_id, "photo": path, "score": round(float(score), 3),
+                           "box": [round(float(v), 4) for v in (box[0] / w, box[1] / h, box[2] / w, box[3] / h)]},
+                          vector))
+        return found
+
     def _replace(self, path: str, found: list, size) -> None:
         keep = [i for i, face in enumerate(self.faces) if face["photo"] != path]
         self.faces = [self.faces[i] for i in keep] + [meta for meta, _ in found]
@@ -204,7 +250,17 @@ class FaceIndex:
         self.embeddings = np.vstack([self.embeddings[keep]] + ([np.stack(vectors)] if vectors else [])).astype(np.float32)
         self.ids = {face["id"]: i for i, face in enumerate(self.faces)}
         self.photos[path] = {"sig": self.signature(self.source / path), "size": list(size),
-                             "faces": [meta["id"] for meta, _ in found]}
+                             "faces": [meta["id"] for meta, _ in found], "det": DETECTOR_VERSION}
+
+    def _add(self, path: str, found: list) -> None:
+        """Gezichten toevoegen zonder bestaande (en hun toewijzingen) te raken."""
+        found = [(meta, v) for meta, v in found if meta["id"] not in self.ids]
+        if found:
+            self.faces = self.faces + [meta for meta, _ in found]
+            self.embeddings = np.vstack([self.embeddings, np.stack([v for _, v in found])]).astype(np.float32)
+            self.ids = {face["id"]: i for i, face in enumerate(self.faces)}
+            self.photos[path]["faces"] = self.photos[path]["faces"] + [meta["id"] for meta, _ in found]
+        self.photos[path]["det"] = DETECTOR_VERSION
 
     def stop(self) -> None:
         self._stop.set()

@@ -10,7 +10,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from faces import cluster, similarity_transform  # noqa: E402
+from faces import DETECTOR_VERSION, cluster, iou, similarity_transform  # noqa: E402
 from gasten import IGNORED, Curator, read_guests  # noqa: E402
 
 
@@ -158,6 +158,28 @@ class CuratorTests(Fixture):
         self.curator.build(self.out)
         self.assertFalse((self.out / ".bouwen.lock").exists())
 
+    def test_closeup_pass_adds_faces_without_touching_assignments(self):
+        c, index = self.curator, self.curator.index
+        c.set_faces("Piet Jansen", [self.ids["p1"]])
+        photo = self.paths[3]  # Piet staat hier nog niet op
+        for path in self.paths:
+            index.photos[path]["sig"] = index.signature(self.source / path)
+        self.assertEqual(set(index.outdated(self.paths)), set(self.paths))  # oude detector
+        before = list(index.ids)
+        new_face = ({"id": "c" * 20, "photo": photo, "score": 0.8, "box": [0.1, 0.1, 0.9, 0.9]}, unit(1, 0.3, unit(1)))
+        dup = ({"id": self.ids["a2"], "photo": photo, "score": 0.8, "box": [0.1, 0.1, 0.3, 0.4]}, unit(99))
+        index._add(photo, [new_face, dup])
+        self.assertEqual(list(index.ids)[:len(before)], before)            # bestaande gezichten blijven
+        self.assertEqual(len(index.ids), len(before) + 1)                    # alleen het nieuwe erbij
+        self.assertEqual(index.embeddings.shape[0], len(index.faces))
+        self.assertEqual(c.assign()[self.ids["p1"]], "Piet Jansen")         # toewijzing blijft
+        self.assertIn("c" * 20, index.photos[photo]["faces"])
+        self.assertEqual(index.photos[photo]["det"], DETECTOR_VERSION)
+        self.assertNotIn(photo, index.outdated(self.paths))
+        # het nieuwe gezicht lijkt op Piet en komt dus als voorstel bij 'Per persoon'
+        scores = {f["id"]: f["score"] for f in c.candidates("Piet Jansen")["candidates"]}
+        self.assertGreater(scores["c" * 20], 0.4)
+
     def test_build_pages(self):
         c = self.curator
         c.set_faces("Piet Jansen", [self.ids["p1"], self.ids["p3"]])
@@ -191,6 +213,11 @@ class MathTests(unittest.TestCase):
         dst = scale * src @ rot.T + shift
         matrix = similarity_transform(src, dst)
         np.testing.assert_allclose(src @ matrix[:, :2].T + matrix[:, 2], dst, atol=1e-6)
+
+    def test_iou(self):
+        box = np.array([0, 0, 10, 10.0])
+        others = np.array([[0, 0, 10, 10.0], [5, 0, 15, 10], [20, 20, 30, 30]])
+        np.testing.assert_allclose(iou(box, others), [1, 1 / 3, 0])
 
     def test_cluster_separates_people(self):
         a, b = unit(1), unit(2)
